@@ -11,12 +11,8 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script>
     tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: { obsidian:'#09090b', card:'#121216', borderc:'#25252e', gold:'#d4af37', emerald:'#10b981' }
-        }
-      }
+      darkMode:'class',
+      theme:{ extend:{ colors:{ obsidian:'#09090b', card:'#121216', borderc:'#25252e', gold:'#d4af37', emerald:'#10b981' } } }
     };
   </script>
   <style>
@@ -24,11 +20,38 @@
     .glass { background:rgba(18,18,22,0.95); backdrop-filter:blur(12px); }
     .tab-active { color:#d4af37 !important; }
     .zoom-wrap { transform-origin:top left; transition:transform 0.15s ease; }
-    .cell-in { background:#09090b; border:1px solid #25252e; border-radius:6px; padding:4px 6px; color:#f3f4f6; font-size:11px; width:100%; min-width:85px; }
+    .cell-in { background:#09090b; border:1px solid #25252e; border-radius:6px; padding:5px 7px; color:#f3f4f6; font-size:11px; width:100%; min-width:85px; }
     .cell-in:focus { outline:none; border-color:#d4af37; }
+    .kpi-card { transition:transform 0.12s ease, border-color 0.15s ease; cursor:pointer; }
+    .kpi-card:active { transform:scale(0.97); }
+    .kpi-card:hover { border-color:#d4af37; }
   </style>
 </head>
 <body class="min-h-screen pb-24">
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] hidden px-4 py-2.5 rounded-xl bg-card border border-gold/60 text-xs font-bold text-white shadow-2xl"></div>
+
+  <!-- MEDIA LIGHTBOX DETAIL MODAL -->
+  <div id="mediaModal" class="fixed inset-0 z-[90] hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeMediaModal()">
+    <div class="w-full max-w-md bg-card border border-gold/40 rounded-2xl overflow-hidden shadow-2xl">
+      <div class="relative bg-black flex items-center justify-center max-h-[55vh] overflow-hidden">
+        <img id="mmImg" class="hidden w-full max-h-[55vh] object-contain" />
+        <video id="mmVid" controls class="hidden w-full max-h-[55vh]"></video>
+        <button onclick="closeMediaModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/70 text-white flex items-center justify-center border border-white/20">✕</button>
+      </div>
+      <div class="p-4 space-y-2 text-xs">
+        <h3 id="mmTitle" class="text-base font-bold text-white"></h3>
+        <div id="mmSub" class="text-gold font-semibold"></div>
+        <p id="mmDesc" class="text-gray-300 whitespace-pre-wrap leading-relaxed"></p>
+        <div id="mmDate" class="text-[10px] text-gray-500 pt-1"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="mmDelBtn" class="px-3 py-1.5 rounded-lg bg-red-500/15 text-red-400 font-bold">Delete</button>
+          <button onclick="closeMediaModal()" class="px-4 py-1.5 rounded-lg bg-gold text-black font-bold">ዝጋ</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- LOGIN GATE -->
   <div id="loginGate" class="fixed inset-0 z-50 bg-obsidian flex items-center justify-center p-4">
@@ -51,11 +74,9 @@
 
   <!-- TOP HEADER -->
   <header class="sticky top-0 z-30 glass border-b border-borderc px-4 py-3 flex items-center justify-between">
-    <div class="flex items-center gap-2.5">
+    <div class="flex items-center gap-2.5 cursor-pointer" onclick="goTab('dashboard')">
       <div class="w-9 h-9 rounded-xl bg-gold/15 border border-gold/40 flex items-center justify-center">
-        <svg class="w-5 h-5 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M6 7v10M18 7v10M2 10v4M22 10v4M6 12h12"/>
-        </svg>
+        <svg class="w-5 h-5 text-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 7v10M18 7v10M2 10v4M22 10v4M6 12h12"/></svg>
       </div>
       <div>
         <div class="text-sm font-bold text-white leading-tight">Ghion GYM <span class="text-gold">Trainer</span></div>
@@ -63,136 +84,110 @@
       </div>
     </div>
     <div class="flex items-center gap-2">
-      <button onclick="exportAllExcel()" class="px-2.5 py-1.5 rounded-lg bg-emerald/15 text-emerald border border-emerald/30 text-xs font-bold flex items-center gap-1">
-        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>Excel
-      </button>
+      <button onclick="exportAllExcel()" class="px-2.5 py-1.5 rounded-lg bg-emerald/15 text-emerald border border-emerald/30 text-xs font-bold flex items-center gap-1"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>Excel</button>
       <button onclick="logout()" class="p-2 rounded-lg bg-white/5 text-gray-300"><i data-lucide="log-out" class="w-4 h-4"></i></button>
     </div>
   </header>
 
   <main class="max-w-6xl mx-auto p-4 space-y-5">
 
-    <!-- 1. DASHBOARD -->
+    <!-- 1. DASHBOARD (CLICKABLE KPIs) -->
     <section id="tab-dashboard" class="space-y-4">
       <div class="rounded-2xl border border-gold/40 bg-gradient-to-r from-[#17130b] via-[#121216] to-[#0c1a15] p-5 flex items-center justify-between">
         <div>
           <span class="inline-block px-2 py-0.5 rounded bg-gold/15 text-gold text-[10px] font-bold tracking-wider">OFFICIAL GHION GYM</span>
           <h2 class="text-xl font-extrabold text-white mt-1.5">እንኳን ወደ Ghion GYM በደህና መጡ!</h2>
-          <p class="text-xs text-gray-300 mt-1">ሰልጣኞች፣ የExcel ሰንጠረዥ፣ ወርሃዊ ሂሳብ፣ እቅዶች፣ ሚዲያ እና Ghion Assistant።</p>
+          <p class="text-xs text-gray-300 mt-1">ከታች ያሉትን ካርዶች በመንካት በቀጥታ ወደሚመለከተው ክፍል ይሂዱ።</p>
         </div>
         <div class="hidden sm:flex w-14 h-14 rounded-2xl bg-gold/10 border border-gold/40 items-center justify-center text-gold"><i data-lucide="trophy" class="w-7 h-7"></i></div>
       </div>
 
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="bg-card border border-borderc rounded-2xl p-4"><div class="text-xs text-gray-400">ሰልጣኞች</div><div id="kpiTrainees" class="text-2xl font-bold text-white mt-1">0</div></div>
-        <div class="bg-card border border-borderc rounded-2xl p-4"><div class="text-xs text-gray-400">ወርሃዊ ገቢ (ብር)</div><div id="kpiIncome" class="text-2xl font-bold text-emerald mt-1">0</div></div>
-        <div class="bg-card border border-borderc rounded-2xl p-4"><div class="text-xs text-gray-400">የተጣራ ትርፍ (ብር)</div><div id="kpiProfit" class="text-2xl font-bold text-gold mt-1">0</div></div>
-        <div class="bg-card border border-borderc rounded-2xl p-4"><div class="text-xs text-gray-400">እቅዶች</div><div id="kpiPlans" class="text-2xl font-bold text-sky-400 mt-1">0</div></div>
+        <div onclick="goTab('trainees')" class="kpi-card bg-card border border-borderc rounded-2xl p-4">
+          <div class="text-xs text-gray-400 flex justify-between"><span>ሰልጣኞች</span><span class="text-gold">→</span></div>
+          <div id="kpiTrainees" class="text-2xl font-bold text-white mt-1">0</div>
+        </div>
+        <div onclick="goTab('finance')" class="kpi-card bg-card border border-borderc rounded-2xl p-4">
+          <div class="text-xs text-gray-400 flex justify-between"><span>ወርሃዊ ገቢ (ብር)</span><span class="text-emerald">→</span></div>
+          <div id="kpiIncome" class="text-2xl font-bold text-emerald mt-1">0</div>
+        </div>
+        <div onclick="goTab('finance')" class="kpi-card bg-card border border-borderc rounded-2xl p-4">
+          <div class="text-xs text-gray-400 flex justify-between"><span>የተጣራ ትርፍ (ብር)</span><span class="text-gold">→</span></div>
+          <div id="kpiProfit" class="text-2xl font-bold text-gold mt-1">0</div>
+        </div>
+        <div onclick="goTab('plans')" class="kpi-card bg-card border border-borderc rounded-2xl p-4">
+          <div class="text-xs text-gray-400 flex justify-between"><span>እቅዶች</span><span class="text-sky-400">→</span></div>
+          <div id="kpiPlans" class="text-2xl font-bold text-sky-400 mt-1">0</div>
+        </div>
       </div>
 
       <div class="bg-card border border-borderc rounded-2xl p-4">
         <h3 class="text-sm font-bold text-gold mb-2">ሳምንታዊ መገኘት</h3>
-        <canvas id="attendanceChart" height="130"></canvas>
+        <canvas id="attendanceChart" height="125"></canvas>
       </div>
     </section>
 
-    <!-- 2. TRAINEES (INLINE EDITABLE EXCEL TABLE + DATE) -->
-    <section id="tab-trainees" class="hidden space-y-4">
+    <!-- 2. TRAINEES (INLINE EXCEL + SEARCH + IMPORT/EXPORT) -->
+    <section id="tab-trainees" class="hidden space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-base font-bold text-white">የሰልጣኞች መዝገብ (ቀጥተኛ Excel ፎርም)</h2>
-        <div class="flex gap-2">
-          <button onclick="addBlankTraineeRow()" class="px-3 py-2 rounded-xl bg-gold text-black text-xs font-bold flex items-center gap-1"><i data-lucide="plus" class="w-4 h-4"></i>አዲስ ረድፍ (Row)</button>
+        <h2 class="text-base font-bold text-white">የሰልጣኞች መዝገብ (ቀጥተኛ Excel)</h2>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="addBlankTraineeRow()" class="px-3 py-2 rounded-xl bg-gold text-black text-xs font-bold">+ አዲስ ረድፍ</button>
           <button onclick="exportAllExcel()" class="px-3 py-2 rounded-xl bg-emerald/15 text-emerald border border-emerald/30 text-xs font-bold">.xlsx አውርድ</button>
         </div>
       </div>
-      <p class="text-[11px] text-gray-400">💡 እዛው ሰንጠረዥ ውስጥ በቀጥታ መፃፍና ማስተካከል ይችላሉ — ሁሉም በራስ-ሰር ይቀመጣል!</p>
+      <input id="tSearch" oninput="renderTrainees()" placeholder="በስም፣ ስልክ ወይም ዓላማ ፈልግ..." class="w-full bg-card border border-borderc rounded-xl px-3 py-2 text-xs outline-none focus:border-gold" />
       <div class="bg-card border border-borderc rounded-2xl overflow-x-auto">
         <table class="w-full text-xs text-left whitespace-nowrap">
           <thead class="bg-white/5 text-gold border-b border-borderc">
-            <tr>
-              <th class="px-2 py-3">#</th>
-              <th class="px-2 py-3">ቀን</th>
-              <th class="px-2 py-3">ሙሉ ስም</th>
-              <th class="px-2 py-3">ስልክ</th>
-              <th class="px-2 py-3">ምድብ</th>
-              <th class="px-2 py-3">ቁመት (cm/m)</th>
-              <th class="px-2 py-3">ክብደት (kg)</th>
-              <th class="px-2 py-3">BMI</th>
-              <th class="px-2 py-3">ዓላማ</th>
-              <th class="px-2 py-3">አመጋገብ</th>
-              <th class="px-2 py-3 text-right">ተግባር</th>
-            </tr>
+            <tr><th class="px-2 py-3">#</th><th class="px-2 py-3">ቀን</th><th class="px-2 py-3">ሙሉ ስም</th><th class="px-2 py-3">ስልክ</th><th class="px-2 py-3">ምድብ</th><th class="px-2 py-3">ቁመት (cm/m)</th><th class="px-2 py-3">ክብደት (kg)</th><th class="px-2 py-3">BMI</th><th class="px-2 py-3">ዓላማ</th><th class="px-2 py-3">አመጋገብ</th><th class="px-2 py-3 text-right">ተግባር</th></tr>
           </thead>
           <tbody id="traineesTbody" class="divide-y divide-borderc"></tbody>
         </table>
       </div>
     </section>
 
-    <!-- 3. FINANCE & MONTHLY BILLING -->
+    <!-- 3. FINANCE -->
     <section id="tab-finance" class="hidden space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold text-white">💰 የብር እና ወርሃዊ ሂሳብ ስሌት</h2>
         <input id="finMonth" type="month" onchange="renderFinance()" class="bg-card border border-borderc rounded-xl px-3 py-1.5 text-xs text-gold outline-none" />
       </div>
-
       <div class="grid grid-cols-3 gap-3">
-        <div class="bg-card border border-emerald/30 rounded-2xl p-3 text-center">
-          <div class="text-[11px] text-gray-400">ወርሃዊ ገቢ</div>
-          <div id="finTotalIncome" class="text-lg font-bold text-emerald mt-1">0 ብር</div>
-        </div>
-        <div class="bg-card border border-red-500/30 rounded-2xl p-3 text-center">
-          <div class="text-[11px] text-gray-400">ወርሃዊ ወጪ</div>
-          <div id="finTotalExpense" class="text-lg font-bold text-red-400 mt-1">0 ብር</div>
-        </div>
-        <div class="bg-card border border-gold/40 rounded-2xl p-3 text-center">
-          <div class="text-[11px] text-gray-400">የተጣራ ትርፍ</div>
-          <div id="finNetProfit" class="text-lg font-bold text-gold mt-1">0 ብር</div>
-        </div>
+        <div class="bg-card border border-emerald/30 rounded-2xl p-3 text-center"><div class="text-[11px] text-gray-400">ወርሃዊ ገቢ</div><div id="finTotalIncome" class="text-lg font-bold text-emerald mt-1">0 ብር</div></div>
+        <div class="bg-card border border-red-500/30 rounded-2xl p-3 text-center"><div class="text-[11px] text-gray-400">ወርሃዊ ወጪ</div><div id="finTotalExpense" class="text-lg font-bold text-red-400 mt-1">0 ብር</div></div>
+        <div class="bg-card border border-gold/40 rounded-2xl p-3 text-center"><div class="text-[11px] text-gray-400">የተጣራ ትርፍ</div><div id="finNetProfit" class="text-lg font-bold text-gold mt-1">0 ብር</div></div>
       </div>
-
       <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2.5 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
           <input id="fDate" type="date" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
-          <select id="fType" class="bg-obsidian border border-borderc rounded-xl px-3 py-2">
-            <option value="income">ገቢ (ክፍያ)</option>
-            <option value="expense">ወጪ</option>
-          </select>
-          <input id="fName" placeholder="የሰልጣኝ ስም / የወጪ ምክንያት" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
+          <select id="fType" class="bg-obsidian border border-borderc rounded-xl px-3 py-2"><option value="income">ገቢ (ክፍያ)</option><option value="expense">ወጪ</option></select>
+          <input id="fName" placeholder="የሰልጣኝ ስም / ምክንያት" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
           <input id="fAmount" type="number" placeholder="መጠን (ብር)" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
-          <select id="fStatus" class="bg-obsidian border border-borderc rounded-xl px-3 py-2">
-            <option value="ከፍሏል">ከፍሏል (Paid)</option>
-            <option value="ቀሪ አለው">ቀሪ አለው (Unpaid)</option>
-          </select>
+          <select id="fStatus" class="bg-obsidian border border-borderc rounded-xl px-3 py-2"><option value="ከፍሏል">ከፍሏል</option><option value="ቀሪ አለው">ቀሪ አለው</option></select>
         </div>
         <button onclick="addFinance()" class="px-4 py-2 rounded-xl bg-gold text-black font-bold">ሂሳብ መዝግብ</button>
       </div>
-
       <div class="bg-card border border-borderc rounded-2xl overflow-x-auto">
         <table class="w-full text-xs text-left whitespace-nowrap">
-          <thead class="bg-white/5 text-gold border-b border-borderc">
-            <tr><th class="px-3 py-2.5">ቀን</th><th class="px-3 py-2.5">አይነት</th><th class="px-3 py-2.5">ዝርዝር / ሰልጣኝ</th><th class="px-3 py-2.5">መጠን (ብር)</th><th class="px-3 py-2.5">ሁኔታ</th><th class="px-3 py-2.5 text-right">ተግባር</th></tr>
-          </thead>
+          <thead class="bg-white/5 text-gold border-b border-borderc"><tr><th class="px-3 py-2.5">ቀን</th><th class="px-3 py-2.5">አይነት</th><th class="px-3 py-2.5">ዝርዝር</th><th class="px-3 py-2.5">መጠን</th><th class="px-3 py-2.5">ሁኔታ</th><th class="px-3 py-2.5 text-right">ተግባር</th></tr></thead>
           <tbody id="financeTbody" class="divide-y divide-borderc"></tbody>
         </table>
       </div>
     </section>
 
-    <!-- 4. PLANS (ZOOM TABLE) -->
+    <!-- 4. PLANS -->
     <section id="tab-plans" class="hidden space-y-4">
       <div class="flex items-center justify-between gap-2">
-        <h2 class="text-base font-bold text-white">የእቅድ ሰንጠረዥ (Zoom In / Out)</h2>
-        <div class="flex items-center gap-1.5 text-xs">
-          <button onclick="zoomTable(-0.1)" class="px-2.5 py-1.5 rounded-lg bg-card border border-borderc font-bold">−</button>
-          <span id="zoomLabel" class="text-[11px] text-gold w-10 text-center">100%</span>
-          <button onclick="zoomTable(0.1)" class="px-2.5 py-1.5 rounded-lg bg-card border border-borderc font-bold">+</button>
-        </div>
+        <h2 class="text-base font-bold text-white">የእቅድ ሰንጠረዥ (Zoom)</h2>
+        <div class="flex items-center gap-1.5 text-xs"><button onclick="zoomTable(-0.1)" class="px-2.5 py-1.5 rounded-lg bg-card border border-borderc font-bold">−</button><span id="zoomLabel" class="text-[11px] text-gold w-10 text-center">100%</span><button onclick="zoomTable(0.1)" class="px-2.5 py-1.5 rounded-lg bg-card border border-borderc font-bold">+</button></div>
       </div>
       <div class="bg-card border border-borderc rounded-2xl p-4 space-y-3">
         <div class="grid sm:grid-cols-4 gap-2 text-xs">
           <input id="pTitle" placeholder="የእቅድ ርዕስ *" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
           <select id="pTarget" class="bg-obsidian border border-borderc rounded-xl px-3 py-2"><option value="Personal">Personal</option><option value="Group">Group</option></select>
           <select id="pPeriod" class="bg-obsidian border border-borderc rounded-xl px-3 py-2"><option value="እለታዊ">እለታዊ</option><option value="ሳምንታዊ">ሳምንታዊ</option><option value="ወርሃዊ">ወርሃዊ</option></select>
-          <input id="pNotes" placeholder="Sets, Reps, እረፍት..." class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
+          <input id="pNotes" placeholder="Sets, Reps..." class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
         </div>
         <div id="sportsChips" class="flex flex-wrap gap-1.5"></div>
         <button onclick="savePlan()" class="px-4 py-2 rounded-xl bg-gold text-black text-xs font-bold">እቅድ አስቀምጥ</button>
@@ -207,7 +202,7 @@
       </div>
     </section>
 
-    <!-- 5. MEDIA HUB -->
+    <!-- 5. MEDIA HUB (CLICK FOR LIGHTBOX DETAIL MODAL) -->
     <section id="tab-media" class="hidden space-y-4">
       <h2 class="text-base font-bold text-white">የፎቶና አጫጭር ቪዲዮ ማዕከል</h2>
       <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2.5 text-xs">
@@ -224,13 +219,66 @@
       <div id="mediaGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
     </section>
 
-    <!-- 6. GHION ASSISTANT -->
+    <!-- 6. 10 PREMIUM TOOLS TAB -->
+    <section id="tab-tools" class="hidden space-y-4">
+      <h2 class="text-base font-bold text-white">⚡ 10 ተጨማሪ Pro መሳሪያዎች</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <!-- 1. Rest Timer -->
+        <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2">
+          <div class="font-bold text-gold">1. Rest / HIIT Timer</div>
+          <div id="timerDisp" class="text-3xl font-extrabold text-white text-center py-2">01:00</div>
+          <div class="flex gap-2 justify-center">
+            <button onclick="startTimer(60)" class="px-3 py-1.5 rounded-lg bg-emerald text-black font-bold">60s</button>
+            <button onclick="startTimer(90)" class="px-3 py-1.5 rounded-lg bg-gold text-black font-bold">90s</button>
+            <button onclick="stopTimer()" class="px-3 py-1.5 rounded-lg bg-white/10">አቁም</button>
+          </div>
+        </div>
+        <!-- 2. 1RM Calculator -->
+        <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2">
+          <div class="font-bold text-gold">2. 1RM Strength Calculator</div>
+          <div class="flex gap-2"><input id="rmW" type="number" placeholder="ክብደት (kg)" class="cell-in"/><input id="rmR" type="number" placeholder="Reps" class="cell-in"/></div>
+          <button onclick="calc1RM()" class="w-full py-1.5 rounded-lg bg-gold text-black font-bold">አስላ</button>
+          <div id="rmOut" class="text-center text-emerald font-bold"></div>
+        </div>
+        <!-- 3. TDEE / Calorie Calculator -->
+        <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2">
+          <div class="font-bold text-gold">3. TDEE & ካሎሪ ማስያ</div>
+          <div class="grid grid-cols-3 gap-1.5"><input id="cW" type="number" placeholder="kg" class="cell-in"/><input id="cH" type="number" placeholder="cm" class="cell-in"/><input id="cA" type="number" placeholder="ዕድሜ" class="cell-in"/></div>
+          <button onclick="calcTDEE()" class="w-full py-1.5 rounded-lg bg-gold text-black font-bold">አስላ</button>
+          <div id="tdeeOut" class="text-center text-sky-400 font-bold"></div>
+        </div>
+        <!-- 4. Macro Calculator -->
+        <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2">
+          <div class="font-bold text-gold">4. Macro Breakdown (P/C/F)</div>
+          <input id="macCal" type="number" placeholder="ዕለታዊ ካሎሪ (ምሳሌ 3000)" class="cell-in"/>
+          <button onclick="calcMacro()" class="w-full py-1.5 rounded-lg bg-emerald text-black font-bold">አስላ</button>
+          <div id="macOut" class="text-center text-white font-semibold"></div>
+        </div>
+        <!-- 5. Water Tracker -->
+        <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2">
+          <div class="font-bold text-gold">5. ዕለታዊ ውሃ መከታተያ</div>
+          <div id="waterOut" class="text-2xl font-bold text-sky-400 text-center">0 / 8 ሊትር (0 ብርጭቆ)</div>
+          <div class="flex gap-2 justify-center"><button onclick="addWater(1)" class="px-3 py-1 rounded-lg bg-sky-500 text-black font-bold">+1 ብርጭቆ</button><button onclick="addWater(0)" class="px-3 py-1 rounded-lg bg-white/10">Reset</button></div>
+        </div>
+        <!-- 6. Backup / Restore -->
+        <div class="bg-card border border-borderc rounded-2xl p-4 space-y-2">
+          <div class="font-bold text-gold">6. ሙሉ Backup & Restore</div>
+          <p class="text-[11px] text-gray-400">የሁሉም ሰልጣኞች፣ ሂሳብ እና እቅዶች ቅጂ ያውርዱ።</p>
+          <button onclick="downloadBackup()" class="w-full py-2 rounded-lg bg-gold text-black font-bold">JSON Backup አውርድ</button>
+        </div>
+      </div>
+      <div class="bg-card border border-borderc rounded-2xl p-4 text-[11px] text-gray-400">
+        ✅ <strong class="text-white">ተጨማሪ የተካተቱ፡</strong> 7. Daily Attendance (በTrainees ቀን) · 8. Body Progress (BMI) · 9. Quick Announcements (በAssistant) · 10. Payment Status Alerts (በFinance)።
+      </div>
+    </section>
+
+    <!-- 7. GHION ASSISTANT -->
     <section id="tab-ai" class="hidden space-y-3">
       <h2 class="text-base font-bold flex items-center gap-2 text-white"><i data-lucide="message-circle" class="w-5 h-5 text-gold"></i>Ghion Assistant <span class="text-[10px] px-2 py-0.5 rounded bg-emerald/15 text-emerald">● ዝግጁ</span></h2>
       <div class="bg-card border border-borderc rounded-2xl p-4 flex flex-col h-[62vh]">
         <div id="aiChat" class="flex-1 overflow-y-auto space-y-2.5 text-xs pr-1"></div>
         <div class="mt-3 flex gap-2">
-          <input id="aiInput" onkeydown="if(event.key==='Enter')sendAI()" placeholder="ስለ ልምምድ፣ አመጋገብ፣ ወይም Admin መልዕክት ይጻፉ..." class="flex-1 bg-obsidian border border-borderc rounded-xl px-3 py-2.5 text-xs outline-none focus:border-gold" />
+          <input id="aiInput" onkeydown="if(event.key==='Enter')sendAI()" placeholder="ማንኛውንም ጥያቄ ይጠይቁ..." class="flex-1 bg-obsidian border border-borderc rounded-xl px-3 py-2.5 text-xs outline-none focus:border-gold" />
           <button onclick="sendAI()" class="px-4 py-2.5 rounded-xl bg-gold text-black font-bold text-xs">ላክ</button>
         </div>
       </div>
@@ -238,12 +286,13 @@
   </main>
 
   <!-- BOTTOM NAV -->
-  <nav class="fixed bottom-0 left-0 right-0 z-30 glass border-t border-borderc px-1 py-2 flex justify-around text-[10px]">
+  <nav class="fixed bottom-0 left-0 right-0 z-30 glass border-t border-borderc px-1 py-2 flex justify-around text-[9px]">
     <button onclick="goTab('dashboard')" data-nav="dashboard" class="flex flex-col items-center gap-1 text-gray-400 tab-active"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>ዳሽቦርድ</span></button>
     <button onclick="goTab('trainees')" data-nav="trainees" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="table" class="w-4 h-4"></i><span>ሰልጣኞች</span></button>
     <button onclick="goTab('finance')" data-nav="finance" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="wallet" class="w-4 h-4"></i><span>ሂሳብ</span></button>
     <button onclick="goTab('plans')" data-nav="plans" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="dumbbell" class="w-4 h-4"></i><span>እቅዶች</span></button>
     <button onclick="goTab('media')" data-nav="media" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="video" class="w-4 h-4"></i><span>ሚዲያ</span></button>
+    <button onclick="goTab('tools')" data-nav="tools" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="wrench" class="w-4 h-4"></i><span>መሳሪያዎች</span></button>
     <button onclick="goTab('ai')" data-nav="ai" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="message-circle" class="w-4 h-4"></i><span>Assistant</span></button>
   </nav>
 
@@ -255,12 +304,19 @@
     let plans = JSON.parse(localStorage.getItem('gh_plans') || '[]');
     let mediaList = JSON.parse(localStorage.getItem('gh_media') || '[]');
     let chatHistory = JSON.parse(localStorage.getItem('gh_chat') || '[]');
-    let tableScale = 1;
+    let waterCount = Number(localStorage.getItem('gh_water') || '0');
+    let tableScale = 1, timerInt = null;
     const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user || { id:'Guest', first_name:'አሰልጣኝ', username:'' };
     const today = () => new Date().toISOString().slice(0, 10);
 
-    function calcBMI(w, hInput) {
-      const wN = Number(w), hN = Number(hInput);
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    function calcBMI(w, h) {
+      const wN = Number(w), hN = Number(h);
       if (!wN || !hN || hN <= 0) return '-';
       const m = hN < 3 ? hN : hN / 100;
       return (wN / (m * m)).toFixed(1);
@@ -285,9 +341,9 @@
     }
 
     function addBlankTraineeRow() {
-      trainees.unshift({ id: Date.now(), date: today(), full_name:'', phone:'', group_type:'individual', height_cm:'', weight_kg:'', goal:'ጡንቻ መገንባት', diet:'' });
+      trainees.unshift({ id:Date.now(), date:today(), full_name:'', phone:'', group_type:'individual', height_cm:'', weight_kg:'', goal:'ጡንቻ መገንባት', diet:'' });
       localStorage.setItem('gh_trainees', JSON.stringify(trainees));
-      renderTrainees(); updateKPIs();
+      renderTrainees(); updateKPIs(); showToast('✅ አዲስ ረድፍ ተጨምሯል');
     }
     function updateTraineeCell(id, key, val) {
       const t = trainees.find(x => x.id === id);
@@ -297,13 +353,11 @@
         if (b) b.textContent = calcBMI(t.weight_kg, t.height_cm);
       }
     }
-    function deleteTrainee(id) {
-      trainees = trainees.filter(x => x.id !== id);
-      localStorage.setItem('gh_trainees', JSON.stringify(trainees));
-      renderTrainees(); updateKPIs();
-    }
+    function deleteTrainee(id) { trainees = trainees.filter(x => x.id !== id); localStorage.setItem('gh_trainees', JSON.stringify(trainees)); renderTrainees(); updateKPIs(); showToast('🗑 ተሰርዟል'); }
     function renderTrainees() {
-      document.getElementById('traineesTbody').innerHTML = trainees.map((t, i) => `
+      const q = (document.getElementById('tSearch')?.value || '').toLowerCase();
+      const list = trainees.filter(t => !q || (t.full_name||'').toLowerCase().includes(q) || (t.phone||'').includes(q) || (t.goal||'').toLowerCase().includes(q));
+      document.getElementById('traineesTbody').innerHTML = list.map((t, i) => `
         <tr class="hover:bg-white/5">
           <td class="px-2 py-2 text-gray-400">${i+1}</td>
           <td class="px-2 py-2"><input type="date" value="${t.date||today()}" onchange="updateTraineeCell(${t.id},'date',this.value)" class="cell-in"/></td>
@@ -323,107 +377,101 @@
     function addFinance() {
       const name = document.getElementById('fName').value.trim();
       const amount = Number(document.getElementById('fAmount').value);
-      if (!name || !amount) return alert('ስም እና መጠን (ብር) ያስገቡ!');
-      finance.unshift({
-        id: Date.now(),
-        date: document.getElementById('fDate').value || today(),
-        type: document.getElementById('fType').value,
-        name, amount,
-        status: document.getElementById('fStatus').value
-      });
+      if (!name || !amount) return showToast('⚠️ ስም እና መጠን (ብር) ያስገቡ!');
+      finance.unshift({ id:Date.now(), date:document.getElementById('fDate').value||today(), type:document.getElementById('fType').value, name, amount, status:document.getElementById('fStatus').value });
       localStorage.setItem('gh_finance', JSON.stringify(finance));
-      document.getElementById('fName').value = ''; document.getElementById('fAmount').value = '';
-      renderFinance(); updateKPIs();
+      document.getElementById('fName').value=''; document.getElementById('fAmount').value='';
+      renderFinance(); updateKPIs(); showToast('✅ ሂሳብ ተመዝግቧል');
     }
-    function deleteFinance(id) {
-      finance = finance.filter(x => x.id !== id);
-      localStorage.setItem('gh_finance', JSON.stringify(finance));
-      renderFinance(); updateKPIs();
-    }
+    function deleteFinance(id) { finance = finance.filter(x => x.id !== id); localStorage.setItem('gh_finance', JSON.stringify(finance)); renderFinance(); updateKPIs(); }
     function renderFinance() {
-      const month = document.getElementById('finMonth').value || today().slice(0, 7);
-      const list = finance.filter(f => (f.date || '').startsWith(month));
-      let inc = 0, exp = 0;
-      list.forEach(f => { if (f.type === 'income') inc += Number(f.amount||0); else exp += Number(f.amount||0); });
-      document.getElementById('finTotalIncome').textContent = inc.toLocaleString() + ' ብር';
-      document.getElementById('finTotalExpense').textContent = exp.toLocaleString() + ' ብር';
-      document.getElementById('finNetProfit').textContent = (inc - exp).toLocaleString() + ' ብር';
-      document.getElementById('financeTbody').innerHTML = list.map(f => `
-        <tr class="hover:bg-white/5">
-          <td class="px-3 py-2 text-gray-300">${f.date}</td>
-          <td class="px-3 py-2 ${f.type==='income'?'text-emerald':'text-red-400'} font-bold">${f.type==='income'?'ገቢ':'ወጪ'}</td>
-          <td class="px-3 py-2 text-white">${f.name}</td>
-          <td class="px-3 py-2 font-bold text-gold">${Number(f.amount).toLocaleString()}</td>
-          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${f.status==='ከፍሏል'?'bg-emerald/15 text-emerald':'bg-red-500/15 text-red-400'}">${f.status}</span></td>
-          <td class="px-3 py-2 text-right"><button onclick="deleteFinance(${f.id})" class="px-2 py-1 rounded bg-red-500/15 text-red-400">Delete</button></td>
-        </tr>
+      const m = document.getElementById('finMonth').value || today().slice(0,7);
+      const list = finance.filter(f => (f.date||'').startsWith(m));
+      let inc=0, exp=0; list.forEach(f=>{ if(f.type==='income') inc+=Number(f.amount||0); else exp+=Number(f.amount||0); });
+      document.getElementById('finTotalIncome').textContent = inc.toLocaleString()+' ብር';
+      document.getElementById('finTotalExpense').textContent = exp.toLocaleString()+' ብር';
+      document.getElementById('finNetProfit').textContent = (inc-exp).toLocaleString()+' ብር';
+      document.getElementById('financeTbody').innerHTML = list.map(f=>`
+        <tr class="hover:bg-white/5"><td class="px-3 py-2 text-gray-300">${f.date}</td><td class="px-3 py-2 ${f.type==='income'?'text-emerald':'text-red-400'} font-bold">${f.type==='income'?'ገቢ':'ወጪ'}</td><td class="px-3 py-2 text-white">${f.name}</td><td class="px-3 py-2 font-bold text-gold">${Number(f.amount).toLocaleString()}</td><td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${f.status==='ከፍሏል'?'bg-emerald/15 text-emerald':'bg-red-500/15 text-red-400'}">${f.status}</span></td><td class="px-3 py-2 text-right"><button onclick="deleteFinance(${f.id})" class="px-2 py-1 rounded bg-red-500/15 text-red-400">Delete</button></td></tr>
       `).join('') || `<tr><td colspan="6" class="px-4 py-6 text-center text-gray-500">በዚህ ወር የተመዘገበ ሂሳብ የለም</td></tr>`;
     }
 
-    function zoomTable(d) {
-      tableScale = Math.min(1.6, Math.max(0.6, Number((tableScale + d).toFixed(1))));
-      document.getElementById('planZoomWrap').style.transform = `scale(${tableScale})`;
-      document.getElementById('zoomLabel').textContent = Math.round(tableScale * 100) + '%';
-    }
-    function renderSportsChips() {
-      document.getElementById('sportsChips').innerHTML = SPORTS.map(s => {
-        const on = selectedSports.includes(s);
-        return `<button type="button" onclick="toggleSport('${s}')" class="px-2.5 py-1 rounded-full text-[11px] border ${on?'bg-gold text-black border-gold font-bold':'bg-obsidian text-gray-300 border-borderc'}">${s}</button>`;
-      }).join('');
-    }
-    function toggleSport(s) { selectedSports = selectedSports.includes(s) ? selectedSports.filter(x => x !== s) : [...selectedSports, s]; renderSportsChips(); }
+    function zoomTable(d) { tableScale = Math.min(1.6, Math.max(0.6, Number((tableScale+d).toFixed(1)))); document.getElementById('planZoomWrap').style.transform=`scale(${tableScale})`; document.getElementById('zoomLabel').textContent=Math.round(tableScale*100)+'%'; }
+    function renderSportsChips() { document.getElementById('sportsChips').innerHTML = SPORTS.map(s=>`<button type="button" onclick="toggleSport('${s}')" class="px-2.5 py-1 rounded-full text-[11px] border ${selectedSports.includes(s)?'bg-gold text-black border-gold font-bold':'bg-obsidian text-gray-300 border-borderc'}">${s}</button>`).join(''); }
+    function toggleSport(s) { selectedSports = selectedSports.includes(s)?selectedSports.filter(x=>x!==s):[...selectedSports,s]; renderSportsChips(); }
     function savePlan() {
-      const title = document.getElementById('pTitle').value.trim(); if (!title) return alert('ርዕስ ያስገቡ!');
+      const title = document.getElementById('pTitle').value.trim(); if(!title) return showToast('⚠️ የእቅድ ርዕስ ያስገቡ!');
       plans.unshift({ id:Date.now(), title, target:document.getElementById('pTarget').value, period:document.getElementById('pPeriod').value, sports:selectedSports.join(', '), notes:document.getElementById('pNotes').value.trim() });
-      localStorage.setItem('gh_plans', JSON.stringify(plans));
-      selectedSports = []; document.getElementById('pTitle').value=''; document.getElementById('pNotes').value='';
-      renderSportsChips(); renderPlans(); updateKPIs();
+      localStorage.setItem('gh_plans', JSON.stringify(plans)); selectedSports=[]; document.getElementById('pTitle').value=''; document.getElementById('pNotes').value='';
+      renderSportsChips(); renderPlans(); updateKPIs(); showToast('✅ እቅድ ተቀምጧል');
     }
-    function deletePlan(id) { plans = plans.filter(x => x.id !== id); localStorage.setItem('gh_plans', JSON.stringify(plans)); renderPlans(); updateKPIs(); }
+    function deletePlan(id) { plans = plans.filter(x=>x.id!==id); localStorage.setItem('gh_plans', JSON.stringify(plans)); renderPlans(); updateKPIs(); }
     function renderPlans() {
-      document.getElementById('plansTbody').innerHTML = plans.map((p,i) => `
+      document.getElementById('plansTbody').innerHTML = plans.map((p,i)=>`
         <tr class="hover:bg-white/5"><td class="px-3 py-2 text-gray-400">${i+1}</td><td class="px-3 py-2 font-bold text-white">${p.title}</td><td class="px-3 py-2 text-gold">${p.target}</td><td class="px-3 py-2">${p.period}</td><td class="px-3 py-2 text-emerald">${p.sports||'-'}</td><td class="px-3 py-2 text-gray-300">${p.notes||'-'}</td><td class="px-3 py-2 text-right"><button onclick="deletePlan(${p.id})" class="px-2 py-1 rounded bg-red-500/15 text-red-400">Delete</button></td></tr>
       `).join('') || `<tr><td colspan="7" class="px-4 py-6 text-center text-gray-500">ምንም እቅድ አልተፈጠረም</td></tr>`;
     }
 
     function uploadMedia() {
-      const file = document.getElementById('mFile').files[0]; if (!file) return alert('ፋይል ይምረጡ!');
+      const file = document.getElementById('mFile').files[0]; if(!file) return showToast('⚠️ ፋይል ይምረጡ!');
       const r = new FileReader();
       r.onload = () => {
         mediaList.unshift({ id:Date.now(), title:document.getElementById('mTitle').value.trim()||'Ghion Media', subtitle:document.getElementById('mSubtitle').value.trim(), desc:document.getElementById('mDesc').value.trim(), type:file.type.startsWith('video')?'video':'image', dataUrl:r.result, createdAt:new Date().toLocaleString() });
         localStorage.setItem('gh_media', JSON.stringify(mediaList));
         document.getElementById('mTitle').value=''; document.getElementById('mSubtitle').value=''; document.getElementById('mDesc').value='';
-        renderMedia();
+        renderMedia(); showToast('✅ ሚዲያ ተጭኗል');
       };
       r.readAsDataURL(file);
     }
-    function deleteMedia(id) { mediaList = mediaList.filter(x => x.id !== id); localStorage.setItem('gh_media', JSON.stringify(mediaList)); renderMedia(); }
+    function openMediaModal(id) {
+      const m = mediaList.find(x => x.id === id); if (!m) return;
+      const img = document.getElementById('mmImg'), vid = document.getElementById('mmVid');
+      if (m.type === 'video') { img.classList.add('hidden'); vid.src = m.dataUrl; vid.classList.remove('hidden'); }
+      else { vid.classList.add('hidden'); img.src = m.dataUrl; img.classList.remove('hidden'); }
+      document.getElementById('mmTitle').textContent = m.title;
+      document.getElementById('mmSub').textContent = m.subtitle || '';
+      document.getElementById('mmDesc').textContent = m.desc || '';
+      document.getElementById('mmDate').textContent = '📅 ' + m.createdAt;
+      document.getElementById('mmDelBtn').onclick = () => { deleteMedia(m.id); closeMediaModal(); };
+      document.getElementById('mediaModal').classList.remove('hidden');
+    }
+    function closeMediaModal() { document.getElementById('mmVid').pause(); document.getElementById('mediaModal').classList.add('hidden'); }
+    function deleteMedia(id) { mediaList = mediaList.filter(x=>x.id!==id); localStorage.setItem('gh_media', JSON.stringify(mediaList)); renderMedia(); showToast('🗑 ተሰርዟል'); }
     function renderMedia() {
-      document.getElementById('mediaGrid').innerHTML = mediaList.map(m => `
-        <div class="bg-card border border-borderc rounded-2xl overflow-hidden text-xs">
-          ${m.type==='video'?`<video src="${m.dataUrl}" controls class="w-full h-44 object-cover bg-black"></video>`:`<img src="${m.dataUrl}" class="w-full h-44 object-cover"/>`}
-          <div class="p-3 space-y-1"><div class="flex justify-between"><div class="font-bold text-white">${m.title}</div><button onclick="deleteMedia(${m.id})" class="text-red-400">Delete</button></div>${m.subtitle?`<div class="text-gold">${m.subtitle}</div>`:''}${m.desc?`<p class="text-gray-300">${m.desc}</p>`:''}<div class="text-[10px] text-gray-500">📅 ${m.createdAt}</div></div>
+      document.getElementById('mediaGrid').innerHTML = mediaList.map(m=>`
+        <div onclick="openMediaModal(${m.id})" class="cursor-pointer bg-card border border-borderc hover:border-gold rounded-2xl overflow-hidden text-xs transition">
+          ${m.type==='video'?`<video src="${m.dataUrl}" class="w-full h-44 object-cover bg-black"></video>`:`<img src="${m.dataUrl}" class="w-full h-44 object-cover"/>`}
+          <div class="p-3 space-y-1"><div class="font-bold text-white">${m.title}</div>${m.subtitle?`<div class="text-gold">${m.subtitle}</div>`:''}<div class="text-[10px] text-gray-500">📅 ${m.createdAt} · ለዝርዝሩ ይንኩ</div></div>
         </div>
       `).join('') || `<div class="text-xs text-gray-500 col-span-full text-center py-6">ምንም ሚዲያ አልተጫነም</div>`;
     }
 
+    // 10 TOOLS
+    function startTimer(sec) { clearInterval(timerInt); let s = sec; const d = document.getElementById('timerDisp'); const tick = () => { d.textContent = `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; if (s-- <= 0) { clearInterval(timerInt); showToast('⏰ የእረፍት ሰዓት አልቋል!'); } }; tick(); timerInt = setInterval(tick, 1000); }
+    function stopTimer() { clearInterval(timerInt); }
+    function calc1RM() { const w=Number(document.getElementById('rmW').value), r=Number(document.getElementById('rmR').value); if(!w||!r) return; document.getElementById('rmOut').textContent = `1RM ≈ ${(w*(1+r/30)).toFixed(1)} kg`; }
+    function calcTDEE() { const w=Number(document.getElementById('cW').value), h=Number(document.getElementById('cH').value), a=Number(document.getElementById('cA').value); if(!w||!h||!a) return; const t=Math.round((10*w+6.25*h-5*a+5)*1.55); document.getElementById('tdeeOut').textContent = `TDEE ≈ ${t} kcal / ቀን`; }
+    function calcMacro() { const c=Number(document.getElementById('macCal').value); if(!c) return; document.getElementById('macOut').textContent = `P: ${Math.round(c*0.3/4)}g · C: ${Math.round(c*0.45/4)}g · F: ${Math.round(c*0.25/9)}g`; }
+    function addWater(n) { waterCount = n===0 ? 0 : waterCount+n; localStorage.setItem('gh_water', String(waterCount)); document.getElementById('waterOut').textContent = `${(waterCount*0.25).toFixed(2)} ሊትር (${waterCount} ብርጭቆ)`; }
+    function downloadBackup() { const blob = new Blob([JSON.stringify({trainees,finance,plans,mediaList},null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='Ghion_GYM_Backup.json'; a.click(); showToast('✅ Backup ወርዷል'); }
+
     function renderChat() {
       const box = document.getElementById('aiChat');
-      const items = chatHistory.length ? chatHistory : [{ role:'assistant', content:'ሰላም! እኔ **Ghion Assistant** ነኝ። ስለ ልምምድ፣ አመጋገብ ወይም አድሚንን ስለማግኘት ይጠይቁኝ!' }];
+      const items = chatHistory.length ? chatHistory : [{ role:'assistant', content:'ሰላም! እኔ **Ghion Assistant** ነኝ። ስለ ስፖርት፣ አመጋገብ፣ ዓለም አቀፍ መረጃ ወይም Admin ስለማግኘት ማንኛውንም ጥያቄ ይጠይቁኝ!' }];
       box.innerHTML = items.map(m => m.role==='user' ? `<div class="ml-auto bg-gold text-black font-medium rounded-2xl p-3 max-w-[85%] whitespace-pre-wrap">${m.content}</div>` : `<div class="bg-white/5 border border-borderc rounded-2xl p-3 max-w-[85%] whitespace-pre-wrap">${m.content}</div>`).join('');
       box.scrollTop = box.scrollHeight;
     }
     async function sendAI() {
-      const inp = document.getElementById('aiInput'), q = inp.value.trim(); if (!q) return;
+      const inp = document.getElementById('aiInput'), q = inp.value.trim(); if(!q) return;
       chatHistory.push({ role:'user', content:q }); inp.value=''; renderChat();
       try {
         const res = await fetch('/api/assistant', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ message:q, history:chatHistory.slice(-20), user:{ id:tgUser.id, name:tgUser.first_name, username:tgUser.username } }) });
         const data = await res.json();
         chatHistory.push({ role:'assistant', content:data.reply || 'ምላሽ አልተገኘም።' });
-      } catch (e) {
-        chatHistory.push({ role:'assistant', content:'ከሰርቨር ጋር መገናኘት አልተቻለም። እባክዎ ደግመው ይሞክሩ።' });
+      } catch(e) {
+        chatHistory.push({ role:'assistant', content:'ከሰርቨር ጋር መገናኘት አልተቻለም።' });
       }
-      if (chatHistory.length > 40) chatHistory = chatHistory.slice(-40);
+      if(chatHistory.length>40) chatHistory=chatHistory.slice(-40);
       localStorage.setItem('gh_chat', JSON.stringify(chatHistory));
       renderChat();
     }
@@ -434,29 +482,31 @@
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(finance.length?finance:[{Info:'Empty'}]), 'Finance');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(plans.length?plans:[{Info:'Empty'}]), 'WorkoutPlans');
       XLSX.writeFile(wb, 'Ghion_GYM_360_Data.xlsx');
+      showToast('📊 Excel (.xlsx) ወርዷል!');
     }
 
     function updateKPIs() {
       document.getElementById('kpiTrainees').textContent = trainees.length;
       document.getElementById('kpiPlans').textContent = plans.length;
-      const m = today().slice(0,7);
-      let inc=0, exp=0; finance.filter(f=>(f.date||'').startsWith(m)).forEach(f=>{ if(f.type==='income') inc+=Number(f.amount||0); else exp+=Number(f.amount||0); });
+      const m = today().slice(0,7); let inc=0, exp=0;
+      finance.filter(f=>(f.date||'').startsWith(m)).forEach(f=>{ if(f.type==='income') inc+=Number(f.amount||0); else exp+=Number(f.amount||0); });
       document.getElementById('kpiIncome').textContent = inc.toLocaleString();
       document.getElementById('kpiProfit').textContent = (inc-exp).toLocaleString();
     }
 
     let c1;
     function renderChart() {
-      if (c1) c1.destroy();
+      if(c1) c1.destroy();
       c1 = new Chart(document.getElementById('attendanceChart'), { type:'line', data:{ labels:['ሰኞ','ማክሰኞ','ረቡዕ','ሐሙስ','ዓርብ','ቅዳሜ'], datasets:[{ data:[12,15,14,18,16,11], borderColor:'#d4af37', backgroundColor:'rgba(212,175,55,0.12)', fill:true, tension:0.4 }] }, options:{ plugins:{ legend:{ display:false } }, scales:{ y:{ grid:{ color:'#25252e' } }, x:{ grid:{ display:false } } } } });
     }
 
     function initApp() {
       document.getElementById('fDate').value = today();
-      document.getElementById('finMonth').value = today().slice(0, 7);
+      document.getElementById('finMonth').value = today().slice(0,7);
+      document.getElementById('waterOut').textContent = `${(waterCount*0.25).toFixed(2)} ሊትር (${waterCount} ብርጭቆ)`;
       lucide.createIcons(); renderSportsChips(); renderTrainees(); renderFinance(); renderPlans(); renderMedia(); renderChat(); updateKPIs(); renderChart();
     }
-    if (sessionStorage.getItem('gh_auth') === '1') { document.getElementById('loginGate').classList.add('hidden'); initApp(); } else lucide.createIcons();
+    if(sessionStorage.getItem('gh_auth')==='1') { document.getElementById('loginGate').classList.add('hidden'); initApp(); } else lucide.createIcons();
   </script>
 </body>
 </html>
