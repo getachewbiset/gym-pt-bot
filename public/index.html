@@ -168,7 +168,7 @@
       <div class="bg-card border border-borderc rounded-2xl overflow-x-auto">
         <table class="w-full text-xs text-left whitespace-nowrap">
           <thead class="bg-white/5 text-gold border-b border-borderc">
-            <tr><th class="px-3 py-2.5">#</th><th class="px-3 py-2.5">ሰልጣኝ</th><th class="px-3 py-2.5">ስልክ</th><th class="px-3 py-2.5">ሁኔታ (Status)</th></tr>
+            <tr><th class="px-3 py-2.5">#</th><th class="px-3 py-2.5">ሰልጣኝ</th><th class="px-3 py-2.5">ሰዓት</th><th class="px-3 py-2.5">ስፖርት / Workout</th><th class="px-3 py-2.5">ማስታወሻ</th><th class="px-3 py-2.5">ሁኔታ</th></tr>
           </thead>
           <tbody id="attTbody" class="divide-y divide-borderc"></tbody>
         </table>
@@ -190,7 +190,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
           <input id="fDate" type="date" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
           <select id="fType" class="bg-obsidian border border-borderc rounded-xl px-3 py-2"><option value="income">ገቢ (ክፍያ)</option><option value="expense">ወጪ</option></select>
-          <input id="fName" placeholder="የሰልጣኝ ስም / ምክንያት" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
+          <input id="fName" list="traineesDatalist" placeholder="ሰልጣኝ ምረጥ / ወጪ ምክንያት" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" /><datalist id="traineesDatalist"></datalist>
           <input id="fAmount" type="number" placeholder="መጠን (ብር)" class="bg-obsidian border border-borderc rounded-xl px-3 py-2" />
           <select id="fStatus" class="bg-obsidian border border-borderc rounded-xl px-3 py-2"><option value="ከፍሏል">ከፍሏል</option><option value="ቀሪ አለው">ቀሪ አለው</option></select>
         </div>
@@ -300,7 +300,7 @@
 
     <!-- 7. GHION ASSISTANT -->
     <section id="tab-ai" class="hidden space-y-3">
-      <h2 class="text-base font-bold flex items-center gap-2 text-white"><i data-lucide="message-circle" class="w-5 h-5 text-gold"></i>Ghion Assistant <span class="text-[10px] px-2 py-0.5 rounded bg-emerald/15 text-emerald">● ዝግጁ</span></h2>
+      <div class="flex items-center justify-between"><h2 class="text-base font-bold flex items-center gap-2 text-white"><i data-lucide="message-circle" class="w-5 h-5 text-gold"></i>Ghion Assistant <span class="text-[10px] px-2 py-0.5 rounded bg-emerald/15 text-emerald">● ዝግጁ</span></h2><button onclick="clearChat()" class="px-2.5 py-1 rounded-lg bg-red-500/15 text-red-400 text-[10px] font-bold">ቻት አጽዳ</button></div>
       <div class="bg-card border border-borderc rounded-2xl p-4 flex flex-col h-[62vh]">
         <div id="aiChat" class="flex-1 overflow-y-auto space-y-2.5 text-xs pr-1"></div>
         <div class="mt-3 flex gap-2">
@@ -529,29 +529,51 @@
 
     
     let attendanceLog = JSON.parse(localStorage.getItem('gh_attendance') || '{}');
-    function setAtt(tid, status) {
+    function clearChat() {
+      chatHistory = [];
+      localStorage.removeItem('gh_chat');
+      renderChat();
+      showToast('✅ ቻት ጸድቷል');
+    }
+    function syncTraineesDatalist() {
+      const dl = document.getElementById('traineesDatalist');
+      if (dl) dl.innerHTML = trainees.map(t => `<option value="${t.full_name || ''}">${t.phone || ''}</option>`).join('');
+    }
+    function getAttEntry(d, tid) {
+      const raw = (attendanceLog[d] || {})[tid];
+      if (!raw) return { status:'', time:'', workout:'', note:'' };
+      if (typeof raw === 'string') return { status:raw, time:'', workout:'', note:'' };
+      return raw;
+    }
+    function setAttField(tid, field, val) {
       const d = document.getElementById('attDate').value || today();
       if (!attendanceLog[d]) attendanceLog[d] = {};
-      attendanceLog[d][tid] = status;
+      const cur = getAttEntry(d, tid);
+      cur[field] = val;
+      if (field === 'status' && !cur.time) cur.time = new Date().toTimeString().slice(0,5);
+      attendanceLog[d][tid] = cur;
       localStorage.setItem('gh_attendance', JSON.stringify(attendanceLog));
-      renderAttendance();
+      if (field === 'status') renderAttendance();
     }
     function renderAttendance() {
+      syncTraineesDatalist();
       const d = document.getElementById('attDate')?.value || today();
-      const dayMap = attendanceLog[d] || {};
       let p=0, a=0, l=0, e=0;
       const rows = trainees.map((t, i) => {
-        const st = dayMap[t.id] || '';
+        const ent = getAttEntry(d, t.id);
+        const st = ent.status;
         if (st==='present') p++;
         else if (st==='absent') a++;
         else if (st==='late') l++;
         else if (st==='excused') e++;
-        const btn = (val, label, cls) => `<button onclick="setAtt(${t.id},'${val}')" class="px-2 py-1 rounded-lg text-[10px] border ${st===val?cls:'bg-obsidian text-gray-400 border-borderc'}">${label}</button>`;
+        const btn = (val, label, cls) => `<button onclick="setAttField(${t.id},'status','${val}')" class="px-2 py-1 rounded-lg text-[10px] border ${st===val?cls:'bg-obsidian text-gray-400 border-borderc'}">${label}</button>`;
         return `<tr class="hover:bg-white/5">
-          <td class="px-3 py-2 text-gray-400">${i+1}</td>
-          <td class="px-3 py-2 font-semibold text-white">${t.full_name || 'ያልተሰየመ'}</td>
-          <td class="px-3 py-2 text-gray-400">${t.phone || '-'}</td>
-          <td class="px-3 py-2 flex gap-1.5">
+          <td class="px-2 py-2 text-gray-400">${i+1}</td>
+          <td class="px-2 py-2 font-semibold text-white">${t.full_name || 'ያልተሰየመ'}</td>
+          <td class="px-2 py-2"><input type="time" value="${ent.time||''}" onchange="setAttField(${t.id},'time',this.value)" class="cell-in"/></td>
+          <td class="px-2 py-2"><input value="${ent.workout||''}" placeholder="ደረት/እግር..." oninput="setAttField(${t.id},'workout',this.value)" class="cell-in"/></td>
+          <td class="px-2 py-2"><input value="${ent.note||''}" placeholder="ማስታወሻ..." oninput="setAttField(${t.id},'note',this.value)" class="cell-in"/></td>
+          <td class="px-2 py-2 flex gap-1">
             ${btn('present','ተገኝቷል','bg-emerald text-black border-emerald font-bold')}
             ${btn('absent','ቀርቷል','bg-red-500 text-white border-red-500 font-bold')}
             ${btn('late','ዘግይቷል','bg-gold text-black border-gold font-bold')}
@@ -565,7 +587,7 @@
         document.getElementById('attAbsent').textContent = a;
         document.getElementById('attLate').textContent = l;
         document.getElementById('attExcused').textContent = e;
-        document.getElementById('attTbody').innerHTML = rows || '<tr><td colspan="4" class="px-4 py-6 text-center text-gray-500">መጀመሪያ ሰልጣኞች ታብ ውስጥ ሰልጣኝ ይመዝግቡ</td></tr>';
+        document.getElementById('attTbody').innerHTML = rows || '<tr><td colspan="6" class="px-4 py-6 text-center text-gray-500">መጀመሪያ ሰልጣኞች ታብ ውስጥ ሰልጣኝ ይመዝግቡ</td></tr>';
       }
     }
 
