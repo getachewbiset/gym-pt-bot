@@ -12,7 +12,7 @@ function json(data, status = 200) {
 }
 
 async function callGemini(apiKey, systemPrompt, contents) {
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"];
+  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
   const errors = [];
   for (const model of models) {
     try {
