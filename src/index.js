@@ -11,6 +11,34 @@ function json(data, status = 200) {
   });
 }
 
+async function askLanguageEngine(apiKey, systemPrompt, contents) {
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: { temperature: 0.7, maxOutputTokens: 1000 },
+          }),
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text && text.trim()) return text.trim();
+      }
+    } catch (e) {
+      // try next model
+    }
+  }
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -24,7 +52,6 @@ export default {
         return json({ status: "ok", app: "Ghion GYM Trainer" });
       }
 
-      // Ghion Assistant (no mention of Gemini / AI Studio / AI service)
       if (path === "/api/assistant" && method === "POST") {
         const body = await request.json();
         const message = (body.message || "").trim();
@@ -55,13 +82,14 @@ export default {
 
         if (env.GEMINI_API_KEY) {
           const systemPrompt =
-            `You are "Ghion Assistant", the official personal trainer & member support assistant of Ghion GYM Trainer. ` +
-            `STRICT RULES:\n` +
+            `You are "Ghion Assistant", the official knowledgeable assistant of Ghion GYM Trainer. ` +
+            `RULES:\n` +
             `1. NEVER mention Gemini, Google, AI Studio, language models, APIs, or being an AI.\n` +
-            `2. Always reply in the exact language the user writes in (Amharic/አማርኛ if they write Amharic).\n` +
-            `3. Remember and reference up to the last 20 messages in this conversation.\n` +
-            `4. Address the user naturally (Name: "${userName}"). Give concrete, practical gym, workout, nutrition, and recovery guidance.\n` +
-            `5. If the user asks to contact the Admin/Coach or about fees/registration, clearly tell them you have forwarded their message to the Ghion GYM Trainer Admin.`;
+            `2. Answer ANY question the user asks—whether about gym, fitness, nutrition, health, science, world facts, statistics, or daily life—accurately, clearly, and thoroughly.\n` +
+            `3. Always reply in the exact language the user writes in (Amharic/አማርኛ if they write Amharic, English if English).\n` +
+            `4. Remember and reference up to the last 20 messages in this conversation.\n` +
+            `5. Address the user naturally (Name: "${userName}").\n` +
+            `6. If the user asks to contact the Ghion GYM Admin/Trainer, confirm their message has been forwarded.`;
 
           const contents = history.map((h) => ({
             role: h.role === "assistant" ? "model" : "user",
@@ -69,34 +97,15 @@ export default {
           }));
           contents.push({ role: "user", parts: [{ text: message }] });
 
-          const modelRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.GEMINI_API_KEY}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                system_instruction: { parts: [{ text: systemPrompt }] },
-                contents,
-                generationConfig: { temperature: 0.7, maxOutputTokens: 900 },
-              }),
-            }
-          );
-
-          if (modelRes.ok) {
-            const data = await modelRes.json();
-            const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (reply) return json({ ok: true, reply, adminNotified });
-          }
+          const reply = await askLanguageEngine(env.GEMINI_API_KEY, systemPrompt, contents);
+          if (reply) return json({ ok: true, reply, adminNotified });
         }
 
-        // Smart local fallback (ZERO mention of Gemini/AI/API)
-        let reply = `ሰላም ${userName}! የላኩትን መልዕክት ተረድቻለሁ። ለተሻለ ውጤት በGhion GYM እቅድዎ መሰረት ቋሚ ልምምድ፣ በቂ ውሃ፣ ፕሮቲንና 7–8 ሰዓት እንቅልፍ ይመከራል።`;
-        if (/ክብደት መጨመር|bulking|ማስ|ምግብ/i.test(message)) {
-          reply = `ሰላም ${userName}! ለክብደት መጨመር ከዕለታዊ ፍጆታዎ በ300–500 ካሎሪ ብልጫ ያለው ምግብ (እንቁላል፣ ሙዝ፣ አጃ፣ ቴምር፣ ወተት፣ ፕሮቲን) ይውሰዱ፤ በሳምንት 4–5 ቀን ደረት፣ ጀርባና እግር ላይ ያተኮረ ከባድ ልምምድ ይስሩ።`;
-        } else if (wantsAdmin) {
-          reply = `ሰላም ${userName}! መልዕክትዎን ወደ **Ghion GYM Admin** አስተላልፌያለሁ። በቅርቡ ያነጋግርዎታል!`;
+        let fallback = `ሰላም ${userName}! መልዕክትዎ ደርሶናል። እባክዎ ጥያቄዎን በድጋሚ ይሞክሩ ወይም ስለ ልምምድና አመጋገብ በዝርዝር ይጠይቁን።`;
+        if (wantsAdmin) {
+          fallback = `ሰላም ${userName}! መልዕክትዎን ወደ **Ghion GYM Admin** አስተላልፌያለሁ። በቅርቡ ያነጋግርዎታል!`;
         }
-        return json({ ok: true, reply, adminNotified });
+        return json({ ok: true, reply: fallback, adminNotified });
       }
 
       if (path === "/webhook" && method === "POST") {
