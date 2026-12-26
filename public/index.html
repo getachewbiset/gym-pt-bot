@@ -147,6 +147,34 @@
       </div>
     </section>
 
+    
+    <!-- 2.5 DAILY ATTENDANCE -->
+    <section id="tab-attendance" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-bold text-white">✅ የቀን Attendance መከታተያ</h2>
+        <div class="flex items-center gap-2">
+          <input id="attDate" type="date" onchange="renderAttendance()" class="bg-card border border-borderc rounded-xl px-3 py-1.5 text-xs text-gold outline-none" />
+          <button onclick="exportAllExcel()" class="px-3 py-1.5 rounded-xl bg-emerald/15 text-emerald border border-emerald/30 text-xs font-bold">.xlsx</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-4 gap-2 text-center text-[11px]">
+        <div class="bg-card border border-emerald/30 rounded-xl p-2.5"><div class="text-gray-400">ተገኝቷል</div><div id="attPresent" class="text-lg font-bold text-emerald">0</div></div>
+        <div class="bg-card border border-red-500/30 rounded-xl p-2.5"><div class="text-gray-400">ቀርቷል</div><div id="attAbsent" class="text-lg font-bold text-red-400">0</div></div>
+        <div class="bg-card border border-gold/40 rounded-xl p-2.5"><div class="text-gray-400">ዘግይቷል</div><div id="attLate" class="text-lg font-bold text-gold">0</div></div>
+        <div class="bg-card border border-sky-500/30 rounded-xl p-2.5"><div class="text-gray-400">በፈቃድ</div><div id="attExcused" class="text-lg font-bold text-sky-400">0</div></div>
+      </div>
+
+      <div class="bg-card border border-borderc rounded-2xl overflow-x-auto">
+        <table class="w-full text-xs text-left whitespace-nowrap">
+          <thead class="bg-white/5 text-gold border-b border-borderc">
+            <tr><th class="px-3 py-2.5">#</th><th class="px-3 py-2.5">ሰልጣኝ</th><th class="px-3 py-2.5">ስልክ</th><th class="px-3 py-2.5">ሁኔታ (Status)</th></tr>
+          </thead>
+          <tbody id="attTbody" class="divide-y divide-borderc"></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- 3. FINANCE -->
     <section id="tab-finance" class="hidden space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -267,9 +295,7 @@
           <button onclick="downloadBackup()" class="w-full py-2 rounded-lg bg-gold text-black font-bold">JSON Backup አውርድ</button>
         </div>
       </div>
-      <div class="bg-card border border-borderc rounded-2xl p-4 text-[11px] text-gray-400">
-        ✅ <strong class="text-white">ተጨማሪ የተካተቱ፡</strong> 7. Daily Attendance (በTrainees ቀን) · 8. Body Progress (BMI) · 9. Quick Announcements (በAssistant) · 10. Payment Status Alerts (በFinance)።
-      </div>
+
     </section>
 
     <!-- 7. GHION ASSISTANT -->
@@ -289,6 +315,7 @@
   <nav class="fixed bottom-0 left-0 right-0 z-30 glass border-t border-borderc px-1 py-2 flex justify-around text-[9px]">
     <button onclick="goTab('dashboard')" data-nav="dashboard" class="flex flex-col items-center gap-1 text-gray-400 tab-active"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>ዳሽቦርድ</span></button>
     <button onclick="goTab('trainees')" data-nav="trainees" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="table" class="w-4 h-4"></i><span>ሰልጣኞች</span></button>
+    <button onclick="goTab('attendance')" data-nav="attendance" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="check-square" class="w-4 h-4"></i><span>Attendance</span></button>
     <button onclick="goTab('finance')" data-nav="finance" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="wallet" class="w-4 h-4"></i><span>ሂሳብ</span></button>
     <button onclick="goTab('plans')" data-nav="plans" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="dumbbell" class="w-4 h-4"></i><span>እቅዶች</span></button>
     <button onclick="goTab('media')" data-nav="media" class="flex flex-col items-center gap-1 text-gray-400"><i data-lucide="video" class="w-4 h-4"></i><span>ሚዲያ</span></button>
@@ -343,7 +370,7 @@
     function addBlankTraineeRow() {
       trainees.unshift({ id:Date.now(), date:today(), full_name:'', phone:'', group_type:'individual', height_cm:'', weight_kg:'', goal:'ጡንቻ መገንባት', diet:'' });
       localStorage.setItem('gh_trainees', JSON.stringify(trainees));
-      renderTrainees(); updateKPIs(); showToast('✅ አዲስ ረድፍ ተጨምሯል');
+      renderTrainees(); renderAttendance(); updateKPIs(); showToast('✅ አዲስ ረድፍ ተጨምሯል');
     }
     function updateTraineeCell(id, key, val) {
       const t = trainees.find(x => x.id === id);
@@ -353,7 +380,7 @@
         if (b) b.textContent = calcBMI(t.weight_kg, t.height_cm);
       }
     }
-    function deleteTrainee(id) { trainees = trainees.filter(x => x.id !== id); localStorage.setItem('gh_trainees', JSON.stringify(trainees)); renderTrainees(); updateKPIs(); showToast('🗑 ተሰርዟል'); }
+    function deleteTrainee(id) { trainees = trainees.filter(x => x.id !== id); localStorage.setItem('gh_trainees', JSON.stringify(trainees)); renderTrainees(); renderAttendance(); updateKPIs(); showToast('🗑 ተሰርዟል'); }
     function renderTrainees() {
       const q = (document.getElementById('tSearch')?.value || '').toLowerCase();
       const list = trainees.filter(t => !q || (t.full_name||'').toLowerCase().includes(q) || (t.phone||'').includes(q) || (t.goal||'').toLowerCase().includes(q));
@@ -500,11 +527,54 @@
       c1 = new Chart(document.getElementById('attendanceChart'), { type:'line', data:{ labels:['ሰኞ','ማክሰኞ','ረቡዕ','ሐሙስ','ዓርብ','ቅዳሜ'], datasets:[{ data:[12,15,14,18,16,11], borderColor:'#d4af37', backgroundColor:'rgba(212,175,55,0.12)', fill:true, tension:0.4 }] }, options:{ plugins:{ legend:{ display:false } }, scales:{ y:{ grid:{ color:'#25252e' } }, x:{ grid:{ display:false } } } } });
     }
 
+    
+    let attendanceLog = JSON.parse(localStorage.getItem('gh_attendance') || '{}');
+    function setAtt(tid, status) {
+      const d = document.getElementById('attDate').value || today();
+      if (!attendanceLog[d]) attendanceLog[d] = {};
+      attendanceLog[d][tid] = status;
+      localStorage.setItem('gh_attendance', JSON.stringify(attendanceLog));
+      renderAttendance();
+    }
+    function renderAttendance() {
+      const d = document.getElementById('attDate')?.value || today();
+      const dayMap = attendanceLog[d] || {};
+      let p=0, a=0, l=0, e=0;
+      const rows = trainees.map((t, i) => {
+        const st = dayMap[t.id] || '';
+        if (st==='present') p++;
+        else if (st==='absent') a++;
+        else if (st==='late') l++;
+        else if (st==='excused') e++;
+        const btn = (val, label, cls) => `<button onclick="setAtt(${t.id},'${val}')" class="px-2 py-1 rounded-lg text-[10px] border ${st===val?cls:'bg-obsidian text-gray-400 border-borderc'}">${label}</button>`;
+        return `<tr class="hover:bg-white/5">
+          <td class="px-3 py-2 text-gray-400">${i+1}</td>
+          <td class="px-3 py-2 font-semibold text-white">${t.full_name || 'ያልተሰየመ'}</td>
+          <td class="px-3 py-2 text-gray-400">${t.phone || '-'}</td>
+          <td class="px-3 py-2 flex gap-1.5">
+            ${btn('present','ተገኝቷል','bg-emerald text-black border-emerald font-bold')}
+            ${btn('absent','ቀርቷል','bg-red-500 text-white border-red-500 font-bold')}
+            ${btn('late','ዘግይቷል','bg-gold text-black border-gold font-bold')}
+            ${btn('excused','ፈቃድ','bg-sky-500 text-black border-sky-500 font-bold')}
+          </td>
+        </tr>`;
+      }).join('');
+      const elP = document.getElementById('attPresent');
+      if (elP) {
+        elP.textContent = p;
+        document.getElementById('attAbsent').textContent = a;
+        document.getElementById('attLate').textContent = l;
+        document.getElementById('attExcused').textContent = e;
+        document.getElementById('attTbody').innerHTML = rows || '<tr><td colspan="4" class="px-4 py-6 text-center text-gray-500">መጀመሪያ ሰልጣኞች ታብ ውስጥ ሰልጣኝ ይመዝግቡ</td></tr>';
+      }
+    }
+
     function initApp() {
       document.getElementById('fDate').value = today();
+      if(document.getElementById('attDate')) document.getElementById('attDate').value = today();
       document.getElementById('finMonth').value = today().slice(0,7);
       document.getElementById('waterOut').textContent = `${(waterCount*0.25).toFixed(2)} ሊትር (${waterCount} ብርጭቆ)`;
-      lucide.createIcons(); renderSportsChips(); renderTrainees(); renderFinance(); renderPlans(); renderMedia(); renderChat(); updateKPIs(); renderChart();
+      lucide.createIcons(); renderSportsChips(); renderTrainees(); renderAttendance(); renderFinance(); renderPlans(); renderMedia(); renderChat(); updateKPIs(); renderChart();
     }
     if(sessionStorage.getItem('gh_auth')==='1') { document.getElementById('loginGate').classList.add('hidden'); initApp(); } else lucide.createIcons();
   </script>
