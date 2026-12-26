@@ -30,7 +30,7 @@ export default {
 
     try {
       // 1. Health Check
-      if (path === "/" || path === "/api/health") {
+      if (path === "/api/health") {
         return json({
           status: "ok",
           app: env.APP_NAME || "የጂም ፐርሰናል ትሬነር ቦት",
