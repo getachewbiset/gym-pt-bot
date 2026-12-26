@@ -12,7 +12,7 @@ function json(data, status = 200) {
 }
 
 async function callGemini(apiKey, systemPrompt, contents) {
-  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+  const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
   const errors = [];
   for (const model of models) {
     try {
@@ -32,18 +32,44 @@ async function callGemini(apiKey, systemPrompt, contents) {
       if (res.ok) {
         const data = JSON.parse(raw);
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text && text.trim()) {
-          return { ok: true, model, text: text.trim() };
-        }
+        if (text && text.trim()) return { ok: true, model, text: text.trim() };
         errors.push(`${model}: empty response`);
       } else {
-        errors.push(`${model}: HTTP ${res.status} - ${raw.slice(0, 180)}`);
+        errors.push(`${model}: HTTP ${res.status} - ${raw.slice(0, 160)}`);
       }
     } catch (e) {
       errors.push(`${model}: ${e.message}`);
     }
   }
   return { ok: false, errors };
+}
+
+function normalizeContents(history, currentMessage) {
+  const filtered = (Array.isArray(history) ? history.slice(-20) : []).filter(
+    (h) =>
+      h &&
+      h.content &&
+      String(h.content).trim() &&
+      !String(h.content).includes("AI Studio") &&
+      !String(h.content).includes("መልዕክትዎ ደርሶናል") &&
+      !String(h.content).includes("ትንሽ ቆይተው እንደገና")
+  );
+  const out = [];
+  for (const h of filtered) {
+    const role = h.role === "assistant" ? "model" : "user";
+    if (out.length === 0 && role === "model") continue; // must start with user
+    if (out.length > 0 && out[out.length - 1].role === role) {
+      out[out.length - 1].parts[0].text += "\n" + String(h.content).trim();
+    } else {
+      out.push({ role, parts: [{ text: String(h.content).trim() }] });
+    }
+  }
+  if (out.length > 0 && out[out.length - 1].role === "user") {
+    out[out.length - 1].parts[0].text += "\n" + currentMessage;
+  } else {
+    out.push({ role: "user", parts: [{ text: currentMessage }] });
+  }
+  return out;
 }
 
 export default {
@@ -59,26 +85,19 @@ export default {
         return json({ status: "ok", app: "Ghion GYM Trainer" });
       }
 
-      // ፈጣን የAPI ግንኙነት ማረጋገጫ (በBrowser ብቻ ለማየት)
       if (path === "/api/check-assistant") {
         const key = (env.GEMINI_API_KEY || "").trim();
         if (!key) return json({ ok: false, reason: "GEMINI_API_KEY ባዶ ነው" });
-        const test = await callGemini(key, "Reply with the word OK only.", [
+        const test = await callGemini(key, "Reply OK only.", [
           { role: "user", parts: [{ text: "Test" }] },
         ]);
-        return json({
-          ok: test.ok,
-          model: test.model || null,
-          keyPrefix: key.slice(0, 6) + "...",
-          errors: test.errors || [],
-        });
+        return json({ ok: test.ok, model: test.model || null, errors: test.errors || [] });
       }
 
-      // Ghion Assistant Endpoint
       if (path === "/api/assistant" && method === "POST") {
         const body = await request.json();
         const message = (body.message || "").trim();
-        const history = Array.isArray(body.history) ? body.history.slice(-20) : [];
+        const history = body.history || [];
         const user = body.user || {};
         const userName = user.name || "እንግዳ";
         const userId = user.id || "Unknown";
@@ -98,11 +117,7 @@ export default {
           await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              chat_id: env.ADMIN_CHAT_ID,
-              text: alertText,
-              parse_mode: "Markdown",
-            }),
+            body: JSON.stringify({ chat_id: env.ADMIN_CHAT_ID, text: alertText, parse_mode: "Markdown" }),
           }).catch(() => {});
           adminNotified = true;
         }
@@ -110,40 +125,20 @@ export default {
         const apiKey = (env.GEMINI_API_KEY || "").trim();
         if (apiKey) {
           const systemPrompt =
-            `You are "Ghion Assistant", the official smart assistant for Ghion GYM Trainer. ` +
-            `RULES:\n` +
-            `1. Answer ANY question accurately, thoughtfully, and directly—whether about fitness, nutrition, health, statistics, science, or general world knowledge.\n` +
-            `2. Always reply in the exact language the user writes in (Amharic/አማርኛ if they write Amharic, English if English).\n` +
-            `3. Remember and reference up to the last 20 messages in this conversation.\n` +
-            `4. Address the user naturally by name ("${userName}").\n` +
-            `5. Do not mention backend systems, APIs, or technical implementation details.\n` +
-            `6. If the user asks to contact the Admin/Trainer, confirm their message has been forwarded to Ghion GYM Admin.`;
+            `You are "Ghion Assistant", the official assistant for Ghion GYM Trainer. ` +
+            `Answer ANY question clearly and accurately—fitness, nutrition, health, statistics, science, or general knowledge. ` +
+            `Always reply in the exact language the user writes in (Amharic/አማርኛ if Amharic). ` +
+            `Remember up to 20 previous messages. Address the user naturally ("${userName}"). ` +
+            `Never mention APIs, models, or backend technical details. ` +
+            `If the user wants to contact Admin/Trainer, confirm their message was forwarded to Ghion GYM Admin.`;
 
-          // Build clean alternating contents from history (ignore old fallback lines)
-          const cleanHistory = history.filter(
-            (h) =>
-              h &&
-              h.content &&
-              !String(h.content).includes("AI Studio") &&
-              !String(h.content).includes("እባክዎ ጥያቄዎን በድጋሚ ይሞክሩ")
-          );
-          const contents = cleanHistory.map((h) => ({
-            role: h.role === "assistant" ? "model" : "user",
-            parts: [{ text: String(h.content) }],
-          }));
-          contents.push({ role: "user", parts: [{ text: message }] });
-
+          const contents = normalizeContents(history, message);
           const result = await callGemini(apiKey, systemPrompt, contents);
-          if (result.ok) {
-            return json({ ok: true, reply: result.text, adminNotified });
-          }
+          if (result.ok) return json({ ok: true, reply: result.text, adminNotified });
+          return json({ ok: false, reply: `ሰላም ${userName}! ምላሽ ማዘጋጀት አልተቻለም።`, debug: result.errors, adminNotified });
         }
 
-        let fallback = `ሰላም ${userName}! መልዕክትዎ ደርሶናል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።`;
-        if (wantsAdmin) {
-          fallback = `ሰላም ${userName}! መልዕክትዎን ወደ **Ghion GYM Admin** አስተላልፌያለሁ። በቅርቡ ያነጋግርዎታል!`;
-        }
-        return json({ ok: true, reply: fallback, adminNotified });
+        return json({ ok: false, reply: `ሰላም ${userName}! እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።`, adminNotified });
       }
 
       if (path === "/webhook" && method === "POST") {
@@ -158,9 +153,7 @@ export default {
               chat_id: msg.chat.id,
               text: "💪 *እንኳን ወደ Ghion GYM Trainer በደህና መጡ!*\n\nለመጀመር ከታች ያለውን ቁልፍ ይጫኑ።",
               parse_mode: "Markdown",
-              reply_markup: {
-                inline_keyboard: [[{ text: "🏋️ Ghion GYM ክፈት", web_app: { url: miniAppUrl } }]],
-              },
+              reply_markup: { inline_keyboard: [[{ text: "🏋️ Ghion GYM ክፈት", web_app: { url: miniAppUrl } }]] },
             }),
           });
         }
