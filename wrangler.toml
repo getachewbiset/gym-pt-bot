@@ -5,13 +5,12 @@ compatibility_date = "2026-12-01"
 [vars]
 APP_NAME = "የጂም ፐርሰናል ትሬነር ቦት"
 
-# Cloudflare D1 Database (GitHub Workflow ይሞላዋል/ይፈጥረዋል)
-[[d1_databases]]
-binding = "DB"
-database_name = "gym-pt-db"
-database_id = "PLACEHOLDER_D1_ID"
-
-# Cloudflare R2 Media Storage (ፎቶና ቪዲዮ)
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "gym-pt-media"
+# D1 እና R2 በCloudflare ላይ ከተፈጠሩ በኋላ ከታች ያሉትን # አንሳ
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "gym-pt-db"
+# database_id = "YOUR_REAL_D1_ID"
+#
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "gym-pt-media"
